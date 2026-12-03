@@ -1,0 +1,65 @@
+# End-to-end tests: real Grafana as a service container, then
+# save -> delete -> restore with the CLI (tests/integration).
+name: Integration (real Grafana)
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  schedule:
+    # weekly, catches regressions introduced by new Grafana releases (grafana:latest)
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  roundtrip:
+    name: Grafana ${{ matrix.grafana }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # grafana:latest is informative: a new major must not block unrelated PRs
+    continue-on-error: ${{ matrix.grafana == 'latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        grafana: ["10.4.19", "11.6.16", "12.4.16", "13.3.2", "latest"]
+
+    services:
+      grafana:
+        image: grafana/grafana:${{ matrix.grafana }}
+        ports:
+          - 3000:3000
+        env:
+          GF_SECURITY_ADMIN_PASSWORD: admin
+          GF_ANALYTICS_REPORTING_ENABLED: "false"
+          GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.13"
+    - name: Install
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install . pytest
+    - name: Wait for Grafana
+      run: |
+        for i in $(seq 60); do curl -sf http://localhost:3000/api/health && exit 0; sleep 2; done
+        echo "Grafana did not become healthy" >&2; exit 1
+    - name: Round trip (save, delete, restore)
+      env:
+        GRAFANA_IT_URL: http://localhost:3000
+        GRAFANA_IT_ADMIN: admin
+        GRAFANA_IT_PASSWORD: admin
+      run: python -m pytest tests/integration -v -rs
+    - name: Grafana logs
+      if: failure()
+      run: docker logs "${{ job.services.grafana.id }}" 2>&1 | tail -200
