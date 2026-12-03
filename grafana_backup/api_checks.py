@@ -14,14 +14,14 @@ def main(settings):
     if api_health_check:
         (status, json_resp) = health_check(grafana_url,
                                            http_get_headers, verify_ssl, client_cert, debug)
-        if not status == 200:
-            return (status, json_resp, None, None, None)
+        if status != 200:
+            return (status, json_resp, None, None, None, None)
 
     if api_auth_check:
         (status, json_resp) = auth_check(grafana_url,
                                          http_get_headers, verify_ssl, client_cert, debug)
-        if not status == 200:
-            return (status, json_resp, None, None, None)
+        if status != 200:
+            return (status, json_resp, None, None, None, None)
 
     dashboard_uid_support, datasource_uid_support = uid_feature_check(
         grafana_url, http_get_headers, verify_ssl, client_cert, debug)
@@ -37,6 +37,10 @@ def main(settings):
 
     is_contact_point_available = contact_point_check(
         grafana_url, http_get_headers, verify_ssl, client_cert, debug)
+
+    if not (api_health_check or api_auth_check):
+        # No connectivity check requested: the feature checks above succeeded.
+        (status, json_resp) = (200, 'checks skipped')
 
     print_horizontal_line()
     if status == 200:
