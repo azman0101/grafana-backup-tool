@@ -97,28 +97,54 @@ def main(args, settings):
     restore_functions['folder_permission'] = update_folder_permissions
     restore_functions['alert_rule'] = create_alert_rule
     restore_functions['contact_point'] = create_contact_point
-    # There are some issues of notification policy restore api, it will lock the notification policy page and cannot be edited.
-    # restore_functions['notification_policys'] = update_notification_policy
+    # Restored with X-Disable-Provenance so the policy tree stays editable in the UI
+    restore_functions['notification_policys'] = update_notification_policy
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        tar.extractall(tmpdir)
+        safe_extract(tar, tmpdir)
         tar.close()
         restore_components(args, settings, restore_functions, tmpdir)
+
+
+def safe_extract(tar, path):
+    """Extract a tar archive, refusing members that escape `path`
+    (absolute paths, '..', links pointing outside...)."""
+    try:
+        # Python 3.12+ and security backports (3.8.17+, 3.9.17+, 3.10.12+, 3.11.4+)
+        tar.extractall(path, filter='data')
+    except TypeError:
+        base = os.path.realpath(path)
+        for member in tar.getmembers():
+            target = os.path.realpath(os.path.join(base, member.name))
+            if os.path.commonpath([base, target]) != base or member.issym() or member.islnk():
+                raise Exception('Refusing to extract unsafe archive member: {0}'.format(member.name))
+        tar.extractall(path)
+
+
+def component_to_extension(component, restore_functions):
+    """Map a --components entry (e.g. 'dashboards', 'notification-policy') to
+    the file extension / restore_functions key (e.g. 'dashboard', 'notification_policys')."""
+    component = component.strip().replace('-', '_')
+    for candidate in (component[:-1], component, component + 's'):
+        if candidate in restore_functions:
+            return candidate
+    return None
 
 
 def restore_components(args, settings, restore_functions, tmpdir):
     arg_components = args.get('--components', [])
 
     if arg_components:
-        arg_components_list = arg_components.replace("-", "_").split(',')
-
         # Restore only the components that provided via an argument
         # but must also exist in extracted archive
-        # NOTICE: ext[:-1] cuts the 's' off in order to match the file extension name to be restored...
-        for ext in arg_components_list:
-            for file_path in glob(f'{tmpdir}/**/*.{ext[:-1]}', recursive=True):
-                print(f'restoring {ext}: {file_path}')
-                restore_functions[ext[:-1]](args, settings, file_path)
+        for component in arg_components.split(','):
+            ext = component_to_extension(component, restore_functions)
+            if ext is None:
+                print(f'skipping {component}: this component cannot be restored')
+                continue
+            for file_path in glob(f'{tmpdir}/**/*.{ext}', recursive=True):
+                print(f'restoring {component}: {file_path}')
+                restore_functions[ext](args, settings, file_path)
     else:
         # Restore every component included in extracted archive
         for ext in restore_functions.keys():
