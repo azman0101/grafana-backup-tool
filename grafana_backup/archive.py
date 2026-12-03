@@ -25,6 +25,10 @@ def main(args, settings):
     with tarfile.open(archive_file, "w:gz") as tar:
         for file_path in backup_files:
             tar.add(file_path)
-            shutil.rmtree(os.path.abspath(os.path.join(file_path, os.pardir)))
+            # Only remove this run's directory, not earlier --no-archive runs
+            shutil.rmtree(file_path)
+            parent = os.path.dirname(os.path.abspath(file_path))
+            if not os.listdir(parent):
+                os.rmdir(parent)
     tar.close()
     print('\ncreated archive at: {0}'.format(archive_file))

@@ -55,14 +55,17 @@ def get_individual_dashboard_and_delete(dashboards, grafana_url, http_get_header
 
 def delete_dashboards_above_Ver6_2(grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, uid_support):
     limit = 5000  # limit is 5000 above V6.2+
-    current_page = 1
+    # Always ask for page 1: deleting shifts the remaining dashboards forward,
+    # incrementing the page would skip every other batch.
+    previous_uids = None
     while True:
-        dashboards = get_all_dashboards_in_grafana(current_page, limit, grafana_url, http_get_headers, verify_ssl, client_cert, debug)
+        dashboards = get_all_dashboards_in_grafana(1, limit, grafana_url, http_get_headers, verify_ssl, client_cert, debug)
         print_horizontal_line()
-        if len(dashboards) == 0:
+        uids = [board.get('uid') for board in dashboards]
+        if len(dashboards) == 0 or uids == previous_uids:
+            # Empty, or nothing could be deleted (permissions...): stop instead of looping forever
             break
-        else:
-            current_page += 1
+        previous_uids = uids
         get_individual_dashboard_and_delete(dashboards, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, uid_support)
         print_horizontal_line()
 

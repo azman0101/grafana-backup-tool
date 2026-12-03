@@ -180,3 +180,65 @@ def test_dashboard_versions_both_response_shapes(tmp_path, payload):
         save_dashboard_versions.get_versions_and_save(
             [{'uid': 'abc', 'id': 7, 'title': 'T'}], str(tmp_path), 'log.txt', 'http://g', {}, True, None, False, False, True)
     assert seen == [(7, 1), (7, 2)]
+
+
+# --- delete / library elements / archive --------------------------------------
+
+def test_delete_dashboards_always_requests_first_page():
+    from grafana_backup import delete_dashboards
+    remaining = [{'uid': 'u{0}'.format(i), 'title': str(i)} for i in range(7)]
+    pages = []
+
+    def fake_search(page, limit, *a):
+        pages.append(page)
+        return remaining[:3]
+
+    def fake_delete(uid, *a):
+        remaining[:] = [b for b in remaining if b['uid'] != uid]
+        return 200
+    with mock.patch.object(delete_dashboards, 'get_all_dashboards_in_grafana', side_effect=fake_search), \
+         mock.patch.object(delete_dashboards, 'delete_dashboard_by_uid', side_effect=fake_delete):
+        delete_dashboards.delete_dashboards_above_Ver6_2('http://g', {}, True, None, False, False, True)
+    assert remaining == [] and set(pages) == {1}
+
+
+def test_delete_dashboards_stops_when_nothing_can_be_deleted():
+    from grafana_backup import delete_dashboards
+    with mock.patch.object(delete_dashboards, 'get_all_dashboards_in_grafana', return_value=[{'uid': 'a', 'title': 'a'}]), \
+         mock.patch.object(delete_dashboards, 'delete_dashboard_by_uid', return_value=403) as d:
+        delete_dashboards.delete_dashboards_above_Ver6_2('http://g', {}, True, None, False, False, True)
+    assert d.call_count == 1
+
+
+@pytest.mark.parametrize('folder_uid,folder_resp,expected', [
+    ('', None, ''),                                   # General folder: no lookup
+    ('f1', {'uid': 'f1', 'id': 3}, 'f1'),
+    ('gone', {'message': 'folder not found'}, ''),     # missing folder -> General
+])
+def test_library_element_folder_resolution(tmp_path, folder_uid, folder_resp, expected):
+    from grafana_backup import create_library_element
+    p = tmp_path / 'x.library_element'
+    p.write_text(json.dumps({'name': 'panel', 'meta': {'folderUid': folder_uid}}))
+    sent = {}
+    with mock.patch.object(create_library_element, 'get_folder', return_value=(200, folder_resp)) as gf, \
+         mock.patch.object(create_library_element, 'create_library_element',
+                           side_effect=lambda payload, *a: sent.update(json.loads(payload)) or (200, {})):
+        create_library_element.main({}, base_settings(HTTP_POST_HEADERS={}), str(p))
+    assert sent['folderUid'] == expected
+    assert gf.called == bool(folder_uid)
+
+
+def test_archive_keeps_previous_runs(tmp_path):
+    from grafana_backup import archive
+    old = tmp_path / 'dashboards' / 'old'
+    new = tmp_path / 'dashboards' / 'new'
+    old.mkdir(parents=True)
+    new.mkdir(parents=True)
+    (new / 'a.dashboard').write_text('{}')
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        archive.main({}, {'BACKUP_DIR': '.', 'TIMESTAMP': 'new'})
+    finally:
+        os.chdir(cwd)
+    assert old.exists() and not new.exists() and (tmp_path / 'new.tar.gz').exists()

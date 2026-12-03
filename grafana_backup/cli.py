@@ -25,7 +25,7 @@ Options:
     --version                               Get version information and exit
     --config=<filename>                     Override default configuration path
     --components=<>                         Comma separated list of individual components to backup (all by default); dashboard-versions can only be saved not restored.
-                                            <folders,folder_permissions,dashboards,datasources,alert-channels,alert-rules,organizations,users,snapshots,dashboard-versions,annotations,library_elements,teams,team_members>
+                                            <folders,folder-permissions,dashboards,datasources,alert-channels,alert-rules,contact-points,notification-policy,organizations,users,snapshots,dashboard-versions,annotations,library-elements,teams,team-members>
 
     --no-archive                            Skip archive creation and do not delete unarchived files
                                             (used for troubleshooting purposes)
@@ -47,6 +47,9 @@ def main():
         settings = conf(JSON_CONFIG_PATH)
     elif os.path.isfile(default_config):
         settings = conf(default_config)
+    else:
+        print("no configuration file found (tried --config, {0} and {1})".format(JSON_CONFIG_PATH, default_config))
+        sys.exit(1)
 
     if args.get('save', None):
         save(args, settings)
