@@ -1,6 +1,6 @@
 import os
 from grafana_backup.dashboardApi import search_users, get_user_org, get_user
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.commons import print_horizontal_line, save_json
 
 
 def main(args, settings):
@@ -39,7 +39,7 @@ def get_all_users(page, limit, grafana_url, http_get_headers, verify_ssl, client
         users = content
         print("There are {0} users:".format(len(users)))
         for user in users:
-            print('name: {0}'.format(to_python2_and_3_compatible_string(user['name'])))
+            print('name: {0}'.format(user['name']))
         return users
     else:
         print("get users failed, status: {0}, msg: {1}".format(status, content))
@@ -66,13 +66,13 @@ def get_individual_user_and_save(users, folder_path, log_file, grafana_url, http
                     user.update({'orgs': content})
 
                 save_user_info(
-                    to_python2_and_3_compatible_string(user['name']),
+                    user['name'],
                     str(user['id']),
                     user,
                     folder_path,
                     pretty_print
                 )
-                f.write('{0}\t{1}\n'.format(user['id'], to_python2_and_3_compatible_string(user['name'])))
+                f.write('{0}\t{1}\n'.format(user['id'], user['name']))
 
 
 def save_users(folder_path, log_file, limit, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print):

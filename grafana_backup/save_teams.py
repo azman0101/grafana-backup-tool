@@ -1,6 +1,6 @@
 import os
 from grafana_backup.dashboardApi import search_teams
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.commons import print_horizontal_line, save_json
 
 
 def main(args, settings):
@@ -30,7 +30,7 @@ def get_all_teams_in_grafana(grafana_url, http_get_headers, verify_ssl, client_c
         teams = content['teams']
         print("There are {0} teams:".format(len(teams)))
         for team in teams:
-            print("name: {0}".format(to_python2_and_3_compatible_string(team['name'])))
+            print("name: {0}".format(team['name']))
         return teams
     else:
         print("query teams failed, status: {0}, msg: {1}".format(status, content))
@@ -53,12 +53,12 @@ def get_individual_teams_and_save(teams, folder_path, log_file, pretty_print):
                     team_identifier = team['id']
 
                 save_team(
-                    to_python2_and_3_compatible_string(team['name']),
-                    to_python2_and_3_compatible_string(str(team_identifier)),
+                    team['name'],
+                    str(team_identifier),
                     team,
                     folder_path,
                     pretty_print
                 )
-                f.write('{0}\t{1}\n'.format(to_python2_and_3_compatible_string(str(team_identifier)),
-                                            to_python2_and_3_compatible_string(team['name'])))
+                f.write('{0}\t{1}\n'.format(str(team_identifier),
+                                            team['name']))
 

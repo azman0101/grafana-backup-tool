@@ -1,5 +1,4 @@
 import json
-from grafana_backup.commons import to_python2_and_3_compatible_string
 from grafana_backup.dashboardApi import get_folder_id, create_dashboard
 
 
@@ -23,5 +22,5 @@ def main(args, settings, file_path):
     }
 
     result = create_dashboard(json.dumps(payload), grafana_url, http_post_headers, verify_ssl, client_cert, debug)
-    dashboard_title = to_python2_and_3_compatible_string(content['dashboard'].get('title', ''))
+    dashboard_title = content['dashboard'].get('title', '')
     print("create dashboard {0} response status: {1}, msg: {2} \n".format(dashboard_title, result[0], result[1]))
