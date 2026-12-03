@@ -25,7 +25,7 @@ def main(args, settings):
                         'team-members': delete_team_members}
 
     (status, json_resp, dashboard_uid_support,
-     datasource_uid_support, paging_support) = api_checks(settings)
+     datasource_uid_support, paging_support, _contact_point_available) = api_checks(settings)
 
     # Do not continue if API is unavailable or token is not valid
     if not status == 200:
@@ -37,7 +37,11 @@ def main(args, settings):
     settings.update({'PAGING_SUPPORT': paging_support})
 
     if arg_components:
-        arg_components_list = arg_components.split(',')
+        arg_components_list = arg_components.replace("_", "-").split(',')
+        unknown = [c for c in arg_components_list if c not in delete_functions]
+        if unknown:
+            print("unknown component(s): {0}. Valid: {1}".format(', '.join(unknown), ', '.join(delete_functions)))
+            sys.exit(1)
 
         # Delete only the components that provided via an argument
         for delete_function in arg_components_list:

@@ -6,7 +6,7 @@ from grafana_backup.dashboardApi import set_user_role, get_users
 
 
 def main(args, settings):
-    (status, json_resp, uid_support, paging_support) = api_checks(settings)
+    (status, json_resp, uid_support, _datasource_uid_support, paging_support, _contact_point_available) = api_checks(settings)
 
     # Do not continue if API is unavailable or token is not valid
     if not status == 200:

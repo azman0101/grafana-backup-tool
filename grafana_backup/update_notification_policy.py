@@ -1,21 +1,15 @@
 import json
-from grafana_backup.dashboardApi import update_notification_policy, get_grafana_version
+from grafana_backup.dashboardApi import update_notification_policy, resolve_grafana_version
 from packaging import version
 
 
 def main(args, settings, file_path):
     grafana_url = settings.get('GRAFANA_URL')
     http_post_headers = settings.get('HTTP_POST_HEADERS')
-    http_get_headers = settings.get('HTTP_GET_HEADERS')
     verify_ssl = settings.get('VERIFY_SSL')
     client_cert = settings.get('CLIENT_CERT')
     debug = settings.get('DEBUG')
-
-    try:
-        grafana_version = get_grafana_version(grafana_url, verify_ssl, http_get_headers)
-    except KeyError as error:
-        if not grafana_version:
-            raise Exception("Grafana version is not set.") from error
+    grafana_version = resolve_grafana_version(settings)
 
     minimum_version = version.parse('9.4.0')
 
@@ -24,8 +18,11 @@ def main(args, settings, file_path):
             data = f.read()
 
         notification_policies = json.loads(data)
+        # Without X-Disable-Provenance the restored policy tree is marked as
+        # provisioned and becomes read-only in the Grafana UI.
+        headers = dict(http_post_headers, **{'X-Disable-Provenance': 'true'})
         result = update_notification_policy(json.dumps(
-            notification_policies), grafana_url, http_post_headers, verify_ssl, client_cert, debug)
+            notification_policies), grafana_url, headers, verify_ssl, client_cert, debug)
         print("update notification_policy, status: {0}, msg: {1}".format(
             result[0], result[1]))
     else:

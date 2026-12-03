@@ -1,21 +1,15 @@
 import json
-from grafana_backup.dashboardApi import create_contact_point, get_grafana_version, search_contact_points, update_contact_point
+from grafana_backup.dashboardApi import create_contact_point, resolve_grafana_version, search_contact_points, update_contact_point
 from packaging import version
 
 
 def main(args, settings, file_path):
     grafana_url = settings.get('GRAFANA_URL')
     http_post_headers = settings.get('HTTP_POST_HEADERS')
-    http_get_headers = settings.get('HTTP_GET_HEADERS')
     verify_ssl = settings.get('VERIFY_SSL')
     client_cert = settings.get('CLIENT_CERT')
     debug = settings.get('DEBUG')
-
-    try:
-        grafana_version = get_grafana_version(grafana_url, verify_ssl, http_get_headers)
-    except KeyError as error:
-        if not grafana_version:
-            raise Exception("Grafana version is not set.") from error
+    grafana_version = resolve_grafana_version(settings)
 
     minimum_version = version.parse('9.4.0')
 

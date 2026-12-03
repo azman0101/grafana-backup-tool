@@ -15,14 +15,20 @@ def main(args, settings, file_path):
     # Library Elements can only be created referencing a folder id. However, this folder id is not unique across Grafana
     # instances. Therefore, we need to first find the folder id by the given folder uid.
     library_element = json.loads(data)
-    folder_uid = library_element["meta"]["folderUid"]
-    folder_id_response = get_folder(
-        folder_uid, grafana_url, http_post_headers, verify_ssl, client_cert, debug
-    )[1]
-    if isinstance(folder_id_response, list):
-        library_element["folderUid"] = folder_id_response[0]['uid']
+    folder_uid = library_element.get("meta", {}).get("folderUid", "")
+    if folder_uid:
+        folder_response = get_folder(
+            folder_uid, grafana_url, http_post_headers, verify_ssl, client_cert, debug
+        )[1]
+        if isinstance(folder_response, dict) and folder_response.get("uid"):
+            library_element["folderUid"] = folder_response["uid"]
+        else:
+            print("folder {0} not found for library element {1}, restoring it in General".format(
+                folder_uid, library_element.get("name")))
+            library_element["folderUid"] = ""
     else:
-        library_element["folderUid"] = folder_id_response['uid']
+        # General folder: GET /api/folders/ would list all folders and pick an arbitrary one
+        library_element["folderUid"] = ""
     result = create_library_element(
         json.dumps(library_element),
         grafana_url,

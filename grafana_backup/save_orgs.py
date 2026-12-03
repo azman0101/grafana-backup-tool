@@ -1,6 +1,6 @@
 import os
 from grafana_backup.dashboardApi import search_orgs, get_org
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.commons import print_horizontal_line, save_json
 
 
 def main(args, settings):
@@ -36,7 +36,7 @@ def get_all_orgs_in_grafana(grafana_url, http_get_headers, verify_ssl, client_ce
         orgs = content
         print("There are {0} orgs:".format(len(orgs)))
         for org in orgs:
-            print('name: {0}'.format(to_python2_and_3_compatible_string(org['name'])))
+            print('name: {0}'.format(org['name']))
         return orgs
     else:
         print("get orgs failed, status: {0}, msg: {1}".format(status, content))
@@ -57,13 +57,13 @@ def get_individual_org_info_and_save(orgs, folder_path, log_file, grafana_url, h
                 (status, content) = get_org(org['id'], grafana_url, http_get_headers, verify_ssl, client_cert, debug)
                 if status == 200:
                     save_org_info(
-                        to_python2_and_3_compatible_string(org['name']),
+                        org['name'],
                         str(org['id']),
                         content,
                         folder_path,
                         pretty_print
                     )
-                    log_file.write('{0}\t{1}\n'.format(org['id'], to_python2_and_3_compatible_string(org['name'])))
+                    log_file.write('{0}\t{1}\n'.format(org['id'], org['name']))
 
 
 def save_orgs(folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print):

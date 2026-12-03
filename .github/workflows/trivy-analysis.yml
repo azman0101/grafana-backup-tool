@@ -14,6 +14,10 @@ on:
   schedule:
     - cron: '19 23 * * 0'
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
   build:
     name: Build
@@ -27,7 +31,9 @@ jobs:
           docker build -t docker.io/my-organization/my-app:${{ github.sha }} .
 
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@0.33.1
+        # Pinned by commit SHA: tags are mutable (0.0.1-0.34.2 were hijacked in March 2026,
+        # CVE-2026-33634 / GHSA-69fq-xp46-6x23). Dependabot keeps SHA pins up to date.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'docker.io/my-organization/my-app:${{ github.sha }}'
           format: 'template'

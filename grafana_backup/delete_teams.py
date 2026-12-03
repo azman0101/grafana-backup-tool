@@ -1,6 +1,6 @@
 from grafana_backup.dashboardApi import search_teams
 from grafana_backup.dashboardApi import delete_team
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line
+from grafana_backup.commons import print_horizontal_line
 
 
 def main(args, settings):
@@ -24,7 +24,7 @@ def get_all_teams_in_grafana(grafana_url, http_get_headers, verify_ssl, client_c
         teams = content['teams']
         print("There are {0} teams:".format(len(teams)))
         for team in teams:
-            print("name: {0}".format(to_python2_and_3_compatible_string(team['name'])))
+            print("name: {0}".format(team['name']))
         return teams
     else:
         print("query teams failed, status: {0}, msg: {1}".format(status, content))
@@ -37,7 +37,7 @@ def get_individual_team_and_delete(teams, pretty_print, grafana_url, http_get_he
         for team in teams:
             status = delete_team(team['id'], grafana_url, http_get_headers, verify_ssl,
                                             client_cert, debug)
-            team_name = to_python2_and_3_compatible_string(team['name'])
+            team_name = team['name']
             if status == 200:
                 print("team:{0} is deleted".format(team_name))
             else:

@@ -29,6 +29,7 @@ def main(config_path):
     backup_file_format = config.get('general', {}).get('backup_file_format', '%Y%m%d%H%M')
     uid_dashboard_slug_suffix = config.get('general', {}).get('uid_dashboard_slug_suffix', False)
     pretty_print = config.get('general', {}).get('pretty_print', False)
+    dashboard_fetch_workers = config.get('general', {}).get('dashboard_fetch_workers', 1)
 
     # Cloud storage settings - AWS
     aws_s3_bucket_name = config.get('aws', {}).get('s3_bucket_name', '')
@@ -42,6 +43,7 @@ def main(config_path):
     # Cloud storage settings - Azure
     azure_storage_container_name = config.get('azure', {}).get('container_name', '')
     azure_storage_connection_string = config.get('azure', {}).get('connection_string', '')
+    azure_storage_account_url = config.get('azure', {}).get('account_url', '')
     # Cloud storage settings - GCP
     gcp_config = config.get('gcp', {})
     gcs_bucket_name = gcp_config.get('gcs_bucket_name', '')
@@ -58,7 +60,8 @@ def main(config_path):
     admin_account = config.get('grafana', {}).get('admin_account', '')
     admin_password = config.get('grafana', {}).get('admin_password', '')
 
-    GRAFANA_URL = os.getenv('GRAFANA_URL', grafana_url)
+    # A trailing slash produces '//api/...' URLs that some reverse proxies reject
+    GRAFANA_URL = os.getenv('GRAFANA_URL', grafana_url).rstrip('/')
     TOKEN = os.getenv('GRAFANA_TOKEN', grafana_token)
     SEARCH_API_LIMIT = os.getenv('SEARCH_API_LIMIT', grafana_search_api_limit)
     DEFAULT_USER_PASSWORD = os.getenv('DEFAULT_USER_PASSWORD', grafana_default_user_password)
@@ -75,6 +78,7 @@ def main(config_path):
 
     AZURE_STORAGE_CONTAINER_NAME = os.getenv('AZURE_STORAGE_CONTAINER_NAME', azure_storage_container_name)
     AZURE_STORAGE_CONNECTION_STRING = os.getenv('AZURE_STORAGE_CONNECTION_STRING', azure_storage_connection_string)
+    AZURE_STORAGE_ACCOUNT_URL = os.getenv('AZURE_STORAGE_ACCOUNT_URL', azure_storage_account_url)
 
     GCS_BUCKET_NAME = os.getenv('GCS_BUCKET_NAME', gcs_bucket_name)
     GCS_BUCKET_PATH = os.getenv('GCS_BUCKET_PATH', gcs_bucket_path)
@@ -121,8 +125,14 @@ def main(config_path):
     if isinstance(PRETTY_PRINT, str):
         PRETTY_PRINT = json.loads(PRETTY_PRINT.lower())  # convert environment variable string to bool
 
+    # GRAFANA_HEADERS="Name:value,Other:value" - split on the first ':' only so
+    # values may contain ':' (URLs, "Basic xxx:yyy"...), and skip empty entries.
+    # Number of dashboards fetched concurrently during `save` (1 = sequential, the historical behaviour)
+    DASHBOARD_FETCH_WORKERS = max(1, int(os.getenv('DASHBOARD_FETCH_WORKERS', dashboard_fetch_workers)))
+
     EXTRA_HEADERS = dict(
-        h.split(':') for h in os.getenv('GRAFANA_HEADERS', '').split(',') if 'GRAFANA_HEADERS' in os.environ)
+        (k.strip(), v.strip()) for k, v in
+        (h.split(':', 1) for h in os.getenv('GRAFANA_HEADERS', '').split(',') if ':' in h))
 
     if TOKEN:
         HTTP_GET_HEADERS = {'Authorization': 'Bearer ' + TOKEN}
@@ -167,6 +177,7 @@ def main(config_path):
     config_dict['BACKUP_DIR'] = BACKUP_DIR
     config_dict['BACKUP_FILE_FORMAT'] = BACKUP_FILE_FORMAT
     config_dict['PRETTY_PRINT'] = PRETTY_PRINT
+    config_dict['DASHBOARD_FETCH_WORKERS'] = DASHBOARD_FETCH_WORKERS
     config_dict['UID_DASHBOARD_SLUG_SUFFIX'] = UID_DASHBOARD_SLUG_SUFFIX
     config_dict['EXTRA_HEADERS'] = EXTRA_HEADERS
     config_dict['HTTP_GET_HEADERS'] = HTTP_GET_HEADERS
@@ -184,6 +195,7 @@ def main(config_path):
     config_dict['AWS_ENDPOINT_URL'] = AWS_ENDPOINT_URL
     config_dict['AZURE_STORAGE_CONTAINER_NAME'] = AZURE_STORAGE_CONTAINER_NAME
     config_dict['AZURE_STORAGE_CONNECTION_STRING'] = AZURE_STORAGE_CONNECTION_STRING
+    config_dict['AZURE_STORAGE_ACCOUNT_URL'] = AZURE_STORAGE_ACCOUNT_URL
     config_dict['GCS_BUCKET_NAME'] = GCS_BUCKET_NAME
     config_dict['GCS_BUCKET_PATH'] = GCS_BUCKET_PATH
     config_dict['INFLUXDB_MEASUREMENT'] = INFLUXDB_MEASUREMENT

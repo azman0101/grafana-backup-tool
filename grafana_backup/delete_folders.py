@@ -1,5 +1,5 @@
 from grafana_backup.dashboardApi import search_folders, delete_folder
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line
+from grafana_backup.commons import print_horizontal_line
 
 
 def main(args, settings):
@@ -25,7 +25,7 @@ def get_all_folders_in_grafana(grafana_url, http_get_headers, verify_ssl, client
         folders = content
         print("There are {0} folders:".format(len(content)))
         for folder in folders:
-            print("name: {0}".format(to_python2_and_3_compatible_string(folder['title'])))
+            print("name: {0}".format(folder['title']))
         return folders
     else:
         print("get folders failed, status: {0}, msg: {1}".format(status, content))

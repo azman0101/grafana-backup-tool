@@ -1,6 +1,6 @@
 import os
 from grafana_backup.dashboardApi import search_teams, search_team_members
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.commons import print_horizontal_line, save_json
 
 
 def main(args, settings):
@@ -30,7 +30,7 @@ def get_all_teams_in_grafana(grafana_url, http_get_headers, verify_ssl, client_c
         teams = content['teams']
         print("There are {0} teams:".format(len(teams)))
         for team in teams:
-            print("name: {0}".format(to_python2_and_3_compatible_string(team['name'])))
+            print("name: {0}".format(team['name']))
         return teams
     else:
         print("query teams failed, status: {0}, msg: {1}".format(status, content))
@@ -43,7 +43,7 @@ def get_team_members_in_grafana(team_id, grafana_url, http_get_headers, verify_s
         team_members = content
         print("There are {0} team members in team {1}:".format(len(team_members), team_id))
         for team_member in team_members:
-            print("name: {0}".format(to_python2_and_3_compatible_string(team_member['name'])))
+            print("name: {0}".format(team_member['name']))
         return team_members
     else:
         print("query team members failed, status: {0}, msg: {1}".format(status, content))
@@ -65,11 +65,11 @@ def get_individual_team_members_and_save(teams, folder_path, log_file, pretty_pr
                     team_member_identifier = "{0}_{1}".format(team_member['userId'], team_member['teamId'])
 
                     save_team_member(
-                        to_python2_and_3_compatible_string(team['name']),
-                        to_python2_and_3_compatible_string(str(team_member_identifier)),
+                        team['name'],
+                        str(team_member_identifier),
                         team_member,
                         folder_path,
                         pretty_print
                     )
-                    f.write('{0}\t{1}\n'.format(to_python2_and_3_compatible_string(str(team_member_identifier)),
-                                                to_python2_and_3_compatible_string(team['name'])))
+                    f.write('{0}\t{1}\n'.format(str(team_member_identifier),
+                                                team['name']))

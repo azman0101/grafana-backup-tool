@@ -30,6 +30,8 @@ def main(args, settings):
     backup_functions = {'dashboards': save_dashboards,
                         'datasources': save_datasources,
                         'folders': save_folders,
+                        # folder permissions are saved together with folders (alias kept for the documented name)
+                        'folder-permissions': save_folders,
                         'alert-channels': save_alert_channels,
                         'organizations': save_orgs,
                         'users': save_users,
@@ -64,14 +66,18 @@ def main(args, settings):
 
     if arg_components:
         arg_components_list = arg_components.replace("_", "-").split(',')
+        unknown = [c for c in arg_components_list if c not in backup_functions]
+        if unknown:
+            print("unknown component(s): {0}. Valid: {1}".format(', '.join(unknown), ', '.join(backup_functions)))
+            sys.exit(1)
 
-        # Backup only the components that provided via an argument
-        for backup_function in arg_components_list:
-            backup_functions[backup_function](args, settings)
+        # Backup only the components that provided via an argument (each function once)
+        for backup_function in dict.fromkeys(backup_functions[c] for c in arg_components_list):
+            backup_function(args, settings)
     else:
-        # Backup every component
-        for backup_function in backup_functions.keys():
-            backup_functions[backup_function](args, settings)
+        # Backup every component (aliases point to the same function: run each once)
+        for backup_function in dict.fromkeys(backup_functions.values()):
+            backup_function(args, settings)
 
     aws_s3_bucket_name = settings.get('AWS_S3_BUCKET_NAME')
     azure_storage_container_name = settings.get('AZURE_STORAGE_CONTAINER_NAME')

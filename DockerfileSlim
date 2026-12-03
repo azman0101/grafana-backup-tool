@@ -1,11 +1,11 @@
-FROM alpine:latest
+FROM alpine:3.23.2
 
 LABEL maintainer="ysde108@gmail.com"
 
 ARG UID=1337
 ARG GID=1337
-ENV RESTORE false
-ENV ARCHIVE_FILE ""
+ENV RESTORE=false
+ENV ARCHIVE_FILE=""
 
 ENV DEV_PACKAGES="\
     gcc \
@@ -33,8 +33,7 @@ ADD . /opt/grafana-backup-tool
 RUN chmod -R a+r /opt/grafana-backup-tool \
  && find /opt/grafana-backup-tool -type d -print0 | xargs -0 chmod a+rx
 
-RUN echo "@edge http://dl-cdn.alpinelinux.org/alpine/edge/community" >> /etc/apk/repositories \
-    && apk add --no-cache --virtual build-deps ${DEV_PACKAGES} \
+RUN apk add --no-cache --virtual build-deps ${DEV_PACKAGES} \
     && apk add --no-cache ${PACKAGES} \
     && python3 -m venv --system-site-packages $VIRTUAL_ENV \
     && pip3 --no-cache-dir install . \

@@ -1,6 +1,6 @@
 from grafana_backup.dashboardApi import search_library_elements
 from grafana_backup.dashboardApi import delete_library_element
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line
+from grafana_backup.commons import print_horizontal_line
 
 
 def main(args, settings):
@@ -24,7 +24,7 @@ def get_all_library_elements_in_grafana(grafana_url, http_get_headers, verify_ss
         library_elements = content['result']['elements']
         print("There are {0} library elements:".format(len(library_elements)))
         for library_element in library_elements:
-            print("name: {0}".format(to_python2_and_3_compatible_string(library_element['name'])))
+            print("name: {0}".format(library_element['name']))
         return library_elements
     else:
         print("query library elements failed, status: {0}, msg: {1}".format(status, content))
@@ -37,7 +37,7 @@ def get_individual_library_element_and_delete(library_elements, pretty_print, gr
         for library_element in library_elements:
             status = delete_library_element(library_element['uid'], grafana_url, http_get_headers, verify_ssl,
                                             client_cert, debug)
-            library_element_name = to_python2_and_3_compatible_string(library_element['name'])
+            library_element_name = library_element['name']
             if status == 200:
                 print("library_element:{0} is deleted".format(library_element_name))
             else:

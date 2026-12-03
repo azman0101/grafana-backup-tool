@@ -1,6 +1,6 @@
 import os
 from grafana_backup.dashboardApi import search_alert_channels
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.commons import print_horizontal_line, save_json
 
 
 def main(args, settings):
@@ -30,7 +30,7 @@ def get_all_alert_channels_in_grafana(grafana_url, http_get_headers, verify_ssl,
         channels = content
         print("There are {0} channels:".format(len(channels)))
         for channel in channels:
-            print("name: {0}".format(to_python2_and_3_compatible_string(channel['name'])))
+            print("name: {0}".format(channel['name']))
         return channels
     else:
         print("query alert channels failed, status: {0}, msg: {1}".format(status, content))
@@ -53,11 +53,11 @@ def get_individual_alert_channel_and_save(channels, folder_path, log_file, prett
                     channel_identifier = channel['id']
 
                 save_alert_channel(
-                    to_python2_and_3_compatible_string(channel['name']),
-                    to_python2_and_3_compatible_string(str(channel_identifier)),
+                    channel['name'],
+                    str(channel_identifier),
                     channel,
                     folder_path,
                     pretty_print
                 )
-                f.write('{0}\t{1}\n'.format(to_python2_and_3_compatible_string(str(channel_identifier)),
-                                            to_python2_and_3_compatible_string(channel['name'])))
+                f.write('{0}\t{1}\n'.format(str(channel_identifier),
+                                            channel['name']))

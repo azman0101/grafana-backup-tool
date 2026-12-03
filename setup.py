@@ -9,6 +9,7 @@ requires = [
     'docopt>=0.6,<1.0',
     'boto3>=1.42,<2.0',
     'azure-storage-blob>=12.28,<13.0',
+    'azure-identity>=1.19,<2.0',
     'google-cloud-storage>=3.8,<4.0',
     'influxdb>=5.3,<6.0',
     'packaging>=25.0,<26.0'
@@ -22,7 +23,7 @@ setup(
     long_description=open('README.md', 'r').read(),
     author="author",
     author_email="ysde108@gmail.com",
-    url="https://github.com/ysde/grafana-backup-tool",
+    url="https://github.com/azman0101/grafana-backup-tool",
     entry_points={
         'console_scripts': [
             'grafana-backup = grafana_backup.cli:main'
@@ -30,5 +31,6 @@ setup(
     },
     packages=find_packages(),
     install_requires=requires,
+    python_requires='>=3.10',
     package_data={'': ['conf/*']},
 )
