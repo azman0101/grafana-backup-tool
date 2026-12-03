@@ -2,11 +2,10 @@ FROM alpine:3.23.2
 
 LABEL maintainer="ysde108@gmail.com"
 
-ENV RESTORE false
-ENV ARCHIVE_FILE ""
+ENV RESTORE=false
+ENV ARCHIVE_FILE=""
 
-RUN echo "@edge http://dl-cdn.alpinelinux.org/alpine/edge/community" >> /etc/apk/repositories \
-    && apk --no-cache add python3-dev libffi-dev gcc libc-dev py3-pip py3-cffi py3-cryptography ca-certificates bash
+RUN apk --no-cache add python3-dev libffi-dev gcc libc-dev py3-pip py3-cffi py3-cryptography ca-certificates bash
 
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"

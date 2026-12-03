@@ -23,7 +23,7 @@ setup(
     long_description=open('README.md', 'r').read(),
     author="author",
     author_email="ysde108@gmail.com",
-    url="https://github.com/ysde/grafana-backup-tool",
+    url="https://github.com/azman0101/grafana-backup-tool",
     entry_points={
         'console_scripts': [
             'grafana-backup = grafana_backup.cli:main'
@@ -31,5 +31,6 @@ setup(
     },
     packages=find_packages(),
     install_requires=requires,
+    python_requires='>=3.10',
     package_data={'': ['conf/*']},
 )
