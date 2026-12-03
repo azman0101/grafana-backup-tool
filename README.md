@@ -123,6 +123,20 @@ _OUTPUT_/
 $ grafana-backup restore _OUTPUT_/202006272027.tar.gz
 ```
 
+## Development and tests
+
+```bash
+pip install . pytest
+pytest tests                    # unit tests, no Grafana needed
+
+# end-to-end round trip (save, delete, restore) against a disposable Grafana
+docker run -d --name grafana-it -p 3000:3000 -e GF_SECURITY_ADMIN_PASSWORD=admin grafana/grafana:13.3.2
+GRAFANA_IT_URL=http://localhost:3000 pytest tests/integration -v
+```
+
+The integration tests create, delete and restore objects: never point `GRAFANA_IT_URL` at a real instance.
+CI runs them against Grafana 10.4, 11.6, 12.4, 13.3 and `latest` (`.github/workflows/integration.yml`).
+
 ## Docker
 Replace variables below to use the Docker version of this tool
 * `{YOUR_GRAFANA_TOKEN}`: Your Grafana site `Token`.

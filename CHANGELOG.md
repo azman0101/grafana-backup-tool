@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [1.6.1] - 2026-12-03
+
+### Fixed
+- Dashboard versions were not saved on Grafana 12/13 (the by-id endpoints answer 404): use
+  `/api/dashboards/uid/{uid}/versions` with `continueToken` pagination, falling back to the
+  by-id endpoints on older Grafana
+- Restored dashboards landed in the General folder on Grafana 13 (`folderId` is ignored):
+  the restore payload now carries `folderUid`
+
+### Added
+- End-to-end integration tests against real Grafana 10.4, 11.6, 12.4, 13.3 and `latest`
+  (`tests/integration`, GitHub Actions service containers): save, delete, restore and
+  verification of uids, folders, alerting objects and notification policies
+
+
 # [1.6.0] - 2026-12-03
 
 Maintenance release of the fork: audit fixes and cherry-picks of unmerged upstream
