@@ -31,9 +31,9 @@ jobs:
           docker build -t docker.io/my-organization/my-app:${{ github.sha }} .
 
       - name: Run Trivy vulnerability scanner
-        # v0.35.0: the only release not hijacked in the March 2026 compromise (CVE-2026-33634, GHSA-69fq-xp46-6x23).
-        # Pinned by commit SHA: tags are mutable.
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        # Pinned by commit SHA: tags are mutable (0.0.1-0.34.2 were hijacked in March 2026,
+        # CVE-2026-33634 / GHSA-69fq-xp46-6x23). Dependabot keeps SHA pins up to date.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'docker.io/my-organization/my-app:${{ github.sha }}'
           format: 'template'
