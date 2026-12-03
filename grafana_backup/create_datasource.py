@@ -1,5 +1,5 @@
 import json
-from grafana_backup.dashboardApi import create_datasource
+from grafana_backup.dashboardApi import create_datasource, update_datasource
 
 
 def main(args, settings, file_path):
@@ -14,4 +14,8 @@ def main(args, settings, file_path):
 
     datasource = json.loads(data)
     result = create_datasource(json.dumps(datasource), grafana_url, http_post_headers, verify_ssl, client_cert, debug)
+    # 409: a datasource with the same name/uid already exists -> update it in place
+    if result[0] == 409 and datasource.get('uid'):
+        result = update_datasource(datasource['uid'], json.dumps(datasource), grafana_url, http_post_headers,
+                                   verify_ssl, client_cert, debug)
     print("create datasource: {0}, status: {1}, msg: {2}".format(datasource['name'], result[0], result[1]))

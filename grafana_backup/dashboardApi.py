@@ -13,7 +13,9 @@ def health_check(grafana_url, http_get_headers, verify_ssl, client_cert, debug):
 
 
 def auth_check(grafana_url, http_get_headers, verify_ssl, client_cert, debug):
-    url = '{0}/api/auth/keys'.format(grafana_url)
+    # /api/auth/keys was removed in Grafana 12 (API keys -> service accounts).
+    # /api/org works for API keys, service account tokens and basic auth.
+    url = '{0}/api/org'.format(grafana_url)
     print("\n[Pre-Check] grafana auth check: {0}".format(url))
     return send_grafana_get(url, http_get_headers, verify_ssl, client_cert, debug)
 
@@ -310,6 +312,11 @@ def create_datasource(payload, grafana_url, http_post_headers, verify_ssl, clien
                              client_cert, debug)
 
 
+def update_datasource(uid, payload, grafana_url, http_post_headers, verify_ssl, client_cert, debug):
+    return send_grafana_put('{0}/api/datasources/uid/{1}'.format(grafana_url, uid), payload, http_post_headers,
+                            verify_ssl, client_cert, debug)
+
+
 def delete_datasource_by_uid(uid, grafana_url, http_post_headers, verify_ssl, client_cert, debug):
     return send_grafana_delete('{0}/api/datasources/uid/{1}'.format(grafana_url, uid), http_post_headers, verify_ssl,
                                client_cert, debug)
@@ -430,7 +437,7 @@ def set_user_role(user_id, role, grafana_url, http_post_headers, verify_ssl, cli
     url = '{0}/api/org/users/{1}'.format(grafana_url, user_id)
     r = requests.patch(url, headers=http_post_headers,
                        data=json_payload, verify=verify_ssl, cert=client_cert)
-    return (r.status_code, r.json())
+    return (r.status_code, _parse_json(r))
 
 
 def get_user(id, grafana_url, http_get_headers, verify_ssl=False, client_cert=None, debug=True):
@@ -477,29 +484,60 @@ def update_notification_policy(json_palyload, grafana_url, http_post_headers, ve
     return send_grafana_put('{0}/api/v1/provisioning/policies'.format(grafana_url), json_palyload, http_post_headers, verify_ssl, client_cert, debug)
 
 
-def get_grafana_version(grafana_url, verify_ssl, http_get_headers):
+def get_grafana_version(grafana_url, verify_ssl, http_get_headers, client_cert=None):
     r = requests.get('{0}/api/health'.format(grafana_url),
-                     verify=verify_ssl, headers=http_get_headers)
+                     verify=verify_ssl, headers=http_get_headers, cert=client_cert)
     if r.status_code == 200:
-        if 'version' in r.json().keys():
-            version_str = r.json()['version']
-            pattern = r'\b(\d+\.\d+\.\d+)'
+        body = _parse_json(r)
+        if isinstance(body, dict) and 'version' in body:
+            version_str = body['version']
             # Extract major, minor, and patch version components only
-            match = re.search(pattern, version_str)
-
+            # (handles suffixes such as "-cloud.1" or "+security-01")
+            match = re.search(r'\b(\d+\.\d+\.\d+)', version_str)
             if match:
-                version_number = match.group(1)
-            else:
-                raise Exception(
-                    "version key found but string value could not be parsed, returned respone: {0}".format(r.json))
+                return version.parse(match.group(1))
+            raise Exception(
+                "version key found but string value could not be parsed, returned response: {0}".format(body))
+        raise KeyError(
+            "Unable to get version, returned response: {0}".format(body))
+    raise Exception(
+        "Unable to get version, returned response: {0}".format(r.status_code))
 
-            return version.parse(version_number)
-        else:
-            raise KeyError(
-                "Unable to get version, returned respone: {0}".format(r.json))
+
+def resolve_grafana_version(settings):
+    """Return the Grafana version as a packaging Version.
+
+    An explicit GRAFANA_VERSION setting (config `grafana.version` or env var) wins,
+    which is required when /api/health does not expose the version (e.g. Amazon
+    Managed Grafana, hardened instances). Otherwise it is detected once via
+    /api/health and cached in the settings dict.
+    """
+    cached = settings.get('_GRAFANA_VERSION_PARSED')
+    if cached is not None:
+        return cached
+
+    version_string = settings.get('GRAFANA_VERSION')
+    if version_string:
+        grafana_version = version.parse(str(version_string))
     else:
-        raise Exception(
-            "Unable to get version, returned response: {0}".format(r.status_code))
+        try:
+            grafana_version = get_grafana_version(settings.get('GRAFANA_URL'), settings.get('VERIFY_SSL'),
+                                                  settings.get('HTTP_GET_HEADERS'), settings.get('CLIENT_CERT'))
+        except KeyError as error:
+            raise Exception("Grafana version could not be detected, set GRAFANA_VERSION "
+                            "(env) or grafana.version (config).") from error
+
+    settings['_GRAFANA_VERSION_PARSED'] = grafana_version
+    return grafana_version
+
+
+def _parse_json(response):
+    """Return the decoded JSON body, or the raw text when the body is not JSON
+    (empty 204 responses, HTML error pages from proxies, plain-text errors...)."""
+    try:
+        return response.json()
+    except ValueError:
+        return response.text
 
 
 def send_grafana_get(url, http_get_headers, verify_ssl, client_cert, debug):
@@ -507,7 +545,7 @@ def send_grafana_get(url, http_get_headers, verify_ssl, client_cert, debug):
                      verify=verify_ssl, cert=client_cert)
     if debug:
         log_response(r)
-    return (r.status_code, r.json())
+    return (r.status_code, _parse_json(r))
 
 
 def send_grafana_post(url, json_payload, http_post_headers, verify_ssl=False, client_cert=None, debug=True):
@@ -515,10 +553,7 @@ def send_grafana_post(url, json_payload, http_post_headers, verify_ssl=False, cl
                       data=json_payload, verify=verify_ssl, cert=client_cert)
     if debug:
         log_response(r)
-    try:
-        return (r.status_code, r.json())
-    except ValueError:
-        return (r.status_code, r.text)
+    return (r.status_code, _parse_json(r))
 
 
 def send_grafana_put(url, json_payload, http_post_headers, verify_ssl=False, client_cert=None, debug=True):
@@ -526,7 +561,7 @@ def send_grafana_put(url, json_payload, http_post_headers, verify_ssl=False, cli
                      data=json_payload, verify=verify_ssl, cert=client_cert)
     if debug:
         log_response(r)
-    return (r.status_code, r.json())
+    return (r.status_code, _parse_json(r))
 
 
 def send_grafana_delete(url, http_get_headers, verify_ssl=False, client_cert=None, debug=True):

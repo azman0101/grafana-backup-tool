@@ -1,6 +1,6 @@
 import os
-from grafana_backup.dashboardApi import search_alert_rules, get_alert_rule, get_grafana_version
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.dashboardApi import search_alert_rules, get_alert_rule, resolve_grafana_version
+from grafana_backup.commons import print_horizontal_line, save_json
 from packaging import version
 
 
@@ -15,16 +15,8 @@ def main(args, settings):
     pretty_print = settings.get('PRETTY_PRINT')
     folder_path = '{0}/alert_rules/{1}'.format(backup_dir, timestamp)
     log_file = 'alert_rules_{0}.txt'.format(timestamp)
-    grafana_version_string = settings.get('GRAFANA_VERSION')
-    if grafana_version_string:
-        grafana_version = version.parse(grafana_version_string)
 
-    try:
-        grafana_version = get_grafana_version(
-            grafana_url, verify_ssl, http_get_headers)
-    except KeyError as error:
-        if not grafana_version:
-            raise Exception("Grafana version is not set.") from error
+    grafana_version = resolve_grafana_version(settings)
 
     minimum_version = version.parse('9.4.0')
 
@@ -50,7 +42,7 @@ def get_all_alert_rules_in_grafana(grafana_url, http_get_headers, verify_ssl, cl
         print("There are {0} alert rules:".format(len(alert_rules)))
         for alert_rule in alert_rules:
             print('name: {0}'.format(
-                to_python2_and_3_compatible_string(alert_rule['title'])))
+                alert_rule['title']))
         return alert_rules
     else:
         raise Exception(
@@ -69,6 +61,6 @@ def save_alert_rules(folder_path, log_file, grafana_url, http_get_headers, verif
                               'alert_rule',
                               pretty_print)
         print("alert_rule: {0} -> saved to: {1}"
-              .format(to_python2_and_3_compatible_string(alert_rule['title']),
+              .format(alert_rule['title'],
                       file_path))
         print_horizontal_line()

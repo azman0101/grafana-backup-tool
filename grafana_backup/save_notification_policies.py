@@ -1,6 +1,6 @@
 import os
-from grafana_backup.dashboardApi import search_notification_policies, get_grafana_version
-from grafana_backup.commons import to_python2_and_3_compatible_string, print_horizontal_line, save_json
+from grafana_backup.dashboardApi import search_notification_policies, resolve_grafana_version
+from grafana_backup.commons import print_horizontal_line, save_json
 from packaging import version
 
 
@@ -15,16 +15,8 @@ def main(args, settings):
     pretty_print = settings.get('PRETTY_PRINT')
     folder_path = '{0}/notification_policies/{1}'.format(backup_dir, timestamp)
     log_file = 'notification_policies_{0}.txt'.format(timestamp)
-    grafana_version_string = settings.get('GRAFANA_VERSION')
 
-    if grafana_version_string:
-        grafana_version = version.parse(grafana_version_string)
-
-    try:
-        grafana_version = get_grafana_version(grafana_url, verify_ssl, http_get_headers)
-    except KeyError as error:
-        if not grafana_version:
-            raise Exception("Grafana version is not set.") from error
+    grafana_version = resolve_grafana_version(settings)
 
     minimum_version = version.parse('9.0.0')
     if minimum_version <= grafana_version:
