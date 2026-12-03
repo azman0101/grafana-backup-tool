@@ -184,30 +184,57 @@ def test_dashboard_versions_both_response_shapes(tmp_path, payload):
 
 # --- delete / library elements / archive --------------------------------------
 
-def test_delete_dashboards_always_requests_first_page():
-    from grafana_backup import delete_dashboards
-    remaining = [{'uid': 'u{0}'.format(i), 'title': str(i)} for i in range(7)]
-    pages = []
+def _fake_grafana_dashboards(boards, deletable):
+    """Paged search over a mutable list; delete removes only deletable uids."""
+    remaining = list(boards)
+    searched = []
 
-    def fake_search(page, limit, *a):
-        pages.append(page)
-        return remaining[:3]
+    def search(page, limit, *a):
+        searched.append(page)
+        return remaining[(page - 1) * limit: page * limit]
 
-    def fake_delete(uid, *a):
+    def delete(uid, *a):
+        if uid not in deletable:
+            return 403
         remaining[:] = [b for b in remaining if b['uid'] != uid]
         return 200
-    with mock.patch.object(delete_dashboards, 'get_all_dashboards_in_grafana', side_effect=fake_search), \
-         mock.patch.object(delete_dashboards, 'delete_dashboard_by_uid', side_effect=fake_delete):
-        delete_dashboards.delete_dashboards_above_Ver6_2('http://g', {}, True, None, False, False, True)
-    assert remaining == [] and set(pages) == {1}
+    return remaining, searched, search, delete
 
 
-def test_delete_dashboards_stops_when_nothing_can_be_deleted():
+def _run_delete(boards, deletable, limit):
     from grafana_backup import delete_dashboards
-    with mock.patch.object(delete_dashboards, 'get_all_dashboards_in_grafana', return_value=[{'uid': 'a', 'title': 'a'}]), \
-         mock.patch.object(delete_dashboards, 'delete_dashboard_by_uid', return_value=403) as d:
+    remaining, searched, search, delete = _fake_grafana_dashboards(boards, deletable)
+    real = delete_dashboards.collect_all_dashboards
+    with mock.patch.object(delete_dashboards, 'get_all_dashboards_in_grafana', side_effect=search), \
+         mock.patch.object(delete_dashboards, 'delete_dashboard_by_uid', side_effect=delete) as d, \
+         mock.patch.object(delete_dashboards, 'collect_all_dashboards',
+                           side_effect=lambda *a, **k: real(*a[:5], limit=limit)):
         delete_dashboards.delete_dashboards_above_Ver6_2('http://g', {}, True, None, False, False, True)
-    assert d.call_count == 1
+    return remaining, searched, d
+
+
+def test_delete_dashboards_collects_every_page_before_deleting():
+    boards = [{'uid': 'u{0}'.format(i), 'title': str(i)} for i in range(7)]
+    remaining, searched, d = _run_delete(boards, {b['uid'] for b in boards}, limit=3)
+    assert remaining == [] and d.call_count == 7
+    assert searched == [1, 2, 3, 4]          # listing done before any delete
+
+
+def test_delete_dashboards_mixed_permissions_reaches_later_pages():
+    # a full first page of non-deletable dashboards must not hide page 2
+    locked = [{'uid': 'locked{0}'.format(i), 'title': 'l'} for i in range(3)]
+    boards = locked + [{'uid': 'ok', 'title': 'ok'}]
+    remaining, searched, d = _run_delete(boards, {'ok'}, limit=3)
+    assert [b['uid'] for b in remaining] == [b['uid'] for b in locked]
+    assert d.call_count == 4
+
+
+def test_collect_all_dashboards_stops_when_server_ignores_paging():
+    from grafana_backup import delete_dashboards
+    same = [{'uid': 'a', 'title': 'a'}]
+    with mock.patch.object(delete_dashboards, 'get_all_dashboards_in_grafana', return_value=same) as s:
+        assert delete_dashboards.collect_all_dashboards('http://g', {}, True, None, False) == same
+    assert s.call_count == 2
 
 
 @pytest.mark.parametrize('folder_uid,folder_resp,expected', [
@@ -242,3 +269,71 @@ def test_archive_keeps_previous_runs(tmp_path):
     finally:
         os.chdir(cwd)
     assert old.exists() and not new.exists() and (tmp_path / 'new.tar.gz').exists()
+
+
+def _make_run(tmp_path, ts, components=('dashboards', 'folders')):
+    for c in components:
+        d = tmp_path / c / ts
+        d.mkdir(parents=True)
+        (d / 'x.json').write_text('{}')
+
+
+def _archive(tmp_path, ts):
+    from grafana_backup import archive
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        archive.main({}, {'BACKUP_DIR': '.', 'TIMESTAMP': ts})
+    finally:
+        os.chdir(cwd)
+
+
+def test_archive_failure_keeps_sources_and_previous_archive(tmp_path):
+    _make_run(tmp_path, 'ts')
+    previous = tmp_path / 'ts.tar.gz'
+    previous.write_bytes(b'previous archive')
+    real_add = tarfile.TarFile.add
+    calls = []
+
+    def flaky_add(self, name, *a, **k):
+        calls.append(name)
+        if len(calls) == 2:
+            raise OSError('disk full')
+        return real_add(self, name, *a, **k)
+    with mock.patch.object(tarfile.TarFile, 'add', flaky_add), pytest.raises(OSError):
+        _archive(tmp_path, 'ts')
+    assert previous.read_bytes() == b'previous archive'
+    assert (tmp_path / 'folders' / 'ts' / 'x.json').exists()
+    assert (tmp_path / 'dashboards' / 'ts' / 'x.json').exists()
+    assert not list(tmp_path.glob('*.part'))
+
+
+def test_archive_success_is_complete_and_readable(tmp_path):
+    _make_run(tmp_path, 'ts')
+    _archive(tmp_path, 'ts')
+    with tarfile.open(tmp_path / 'ts.tar.gz') as t:
+        names = t.getnames()
+    assert './folders/ts/x.json' in names and './dashboards/ts/x.json' in names
+    assert not (tmp_path / 'folders').exists() and not list(tmp_path.glob('*.part'))
+    assert oct((tmp_path / 'ts.tar.gz').stat().st_mode & 0o777) == oct(0o666 & ~_current_umask())
+
+
+def _current_umask():
+    u = os.umask(0)
+    os.umask(u)
+    return u
+
+
+@pytest.mark.parametrize('components,expected', [
+    (None, ['dashboard']),                                  # plain restore: policy tree untouched
+    ('notification-policy', ['notification_policys']),      # explicit opt-in
+    ('dashboards,notification-policy', ['dashboard', 'notification_policys']),
+])
+def test_notification_policies_restored_only_when_explicit(tmp_path, components, expected):
+    (tmp_path / 'a.dashboard').write_text('{}')
+    (tmp_path / 'p.notification_policys').write_text('{}')
+    called = []
+    funcs = {'dashboard': lambda a, s, p: called.append('dashboard'),
+             'notification_policys': lambda a, s, p: called.append('notification_policys')}
+    restore.restore_components({'--components': components}, {}, funcs, str(tmp_path))
+    assert called == expected

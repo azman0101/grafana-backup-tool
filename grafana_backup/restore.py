@@ -131,6 +131,12 @@ def component_to_extension(component, restore_functions):
     return None
 
 
+# Components that replace server-side state wholesale: restored only when explicitly
+# requested with --components, never by a plain `restore` (backward compatible:
+# older archives already contain *.notification_policys files).
+EXPLICIT_ONLY_EXTENSIONS = {'notification_policys'}
+
+
 def restore_components(args, settings, restore_functions, tmpdir):
     arg_components = args.get('--components', [])
 
@@ -148,6 +154,11 @@ def restore_components(args, settings, restore_functions, tmpdir):
     else:
         # Restore every component included in extracted archive
         for ext in restore_functions.keys():
+            if ext in EXPLICIT_ONLY_EXTENSIONS:
+                if glob(f'{tmpdir}/**/*.{ext}', recursive=True):
+                    print(f'skipping {ext}: it replaces the whole tree on the target, '
+                          f'restore it explicitly with --components=notification-policy')
+                continue
             for file_path in glob(f'{tmpdir}/**/*.{ext}', recursive=True):
                 print(f'restoring {ext}: {file_path}')
                 restore_functions[ext](args, settings, file_path)

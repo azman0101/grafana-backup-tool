@@ -53,21 +53,33 @@ def get_individual_dashboard_and_delete(dashboards, grafana_url, http_get_header
                 print("got {0} when trying to delete board {1}".format(status, board['title']))
 
 
+def collect_all_dashboards(grafana_url, http_get_headers, verify_ssl, client_cert, debug, limit=5000):
+    """List every dashboard across all search pages *before* deleting anything:
+    paging while deleting shifts results (skipping dashboards) and a first page of
+    non-deletable dashboards would otherwise hide the following pages."""
+    collected = []
+    seen = set()
+    page = 1
+    while True:
+        dashboards = get_all_dashboards_in_grafana(page, limit, grafana_url, http_get_headers, verify_ssl, client_cert, debug)
+        new = [board for board in dashboards if (board.get('uid') or board.get('uri')) not in seen]
+        if not new:
+            # Empty page, or a server ignoring `page` and returning the same results
+            break
+        for board in new:
+            seen.add(board.get('uid') or board.get('uri'))
+        collected.extend(new)
+        page += 1
+    return collected
+
+
 def delete_dashboards_above_Ver6_2(grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, uid_support):
     limit = 5000  # limit is 5000 above V6.2+
-    # Always ask for page 1: deleting shifts the remaining dashboards forward,
-    # incrementing the page would skip every other batch.
-    previous_uids = None
-    while True:
-        dashboards = get_all_dashboards_in_grafana(1, limit, grafana_url, http_get_headers, verify_ssl, client_cert, debug)
-        print_horizontal_line()
-        uids = [board.get('uid') for board in dashboards]
-        if len(dashboards) == 0 or uids == previous_uids:
-            # Empty, or nothing could be deleted (permissions...): stop instead of looping forever
-            break
-        previous_uids = uids
-        get_individual_dashboard_and_delete(dashboards, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, uid_support)
-        print_horizontal_line()
+    dashboards = collect_all_dashboards(grafana_url, http_get_headers, verify_ssl, client_cert, debug, limit)
+    print_horizontal_line()
+    print("deleting {0} dashboards".format(len(dashboards)))
+    get_individual_dashboard_and_delete(dashboards, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, uid_support)
+    print_horizontal_line()
 
 
 def delete_dashboards(limit, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, uid_support):

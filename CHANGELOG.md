@@ -21,20 +21,20 @@ Maintenance release of the fork: audit fixes and cherry-picks of unmerged upstre
 - Restore: tar extraction is path-traversal safe; `--components` lookup fixed for `notification-policy` / non-restorable components
 - `save --components=folder_permissions` and `delete --components=library_elements` no longer raise KeyError; unknown components give a clear error
 - Library elements of the General folder were restored into an arbitrary folder
-- `delete` of more than 5000 dashboards skipped every other page
-- Archiving removed earlier `--no-archive` runs; dashboards log file was truncated on every page
+- `delete` of more than 5000 dashboards skipped every other page: all pages are now listed before deleting (also handles pages of non-deletable dashboards)
+- Archiving removed earlier `--no-archive` runs; the archive is now written to a temporary file, published atomically, and sources are removed only afterwards (a failure no longer leaves a truncated archive or lost sources); dashboards log file was truncated on every page
 - `constants.py` crashed when `HOME` was unset; CLI crashed when no config file was found
 - Trailing slash in `GRAFANA_URL` is stripped (upstream #249); `GRAFANA_HEADERS` values may contain `:`
 
 ### Added
-- Notification policies are restored again, editable thanks to `X-Disable-Provenance` (upstream #280)
+- Notification policies can be restored with an explicit `--components=notification-policy` (never by a plain `restore`, since it replaces the whole routing tree), editable thanks to `X-Disable-Provenance` (upstream #280)
 - Azure Blob authentication with `DefaultAzureCredential` / `AZURE_STORAGE_ACCOUNT_URL` (upstream #250)
 - Optional concurrent dashboard fetch: `DASHBOARD_FETCH_WORKERS` (reworked from upstream #302)
 - Test suite and CLI smoke test in CI
 
 ### Changed
 - `python_requires>=3.10`; CI matrix 3.10 to 3.14
-- CodeQL actions v1 to v4 (v1 was shut down), PyPI publish action pinned to `release/v1`, Trivy upload permissions
+- trivy-action pinned by SHA to v0.36.0 (CVE-2026-33634); CodeQL actions v1 to v4 (v1 was shut down), PyPI publish action pinned to `release/v1`, Trivy upload permissions
 - Docker: `DockerfileSlim` pinned to `alpine:3.23.2`, unused `@edge` repository removed, `.dockerignore` added
 
 # [1.5.0] - 2023-11-10
