@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [1.6.0] - 2026-12-03
+
+Maintenance release of the fork: audit fixes and cherry-picks of unmerged upstream
+(ysde/grafana-backup-tool) pull requests.
+
+### Fixed
+- CLI could not start: 17 modules imported the removed `to_python2_and_3_compatible_string`
+- `api_checks` early returns had 5 values instead of 6; `delete` and every `tools` sub-command unpacked the wrong count (upstream #268, #301, #272)
+- Auth pre-check uses `/api/org`: `/api/auth/keys` no longer exists in Grafana 12 (upstream #299, #304)
+- `GRAFANA_VERSION` is honoured instead of always calling `/api/health`; single shared resolver (upstream #273, #285)
+- Non-JSON API responses no longer crash GET/PUT/PATCH calls (upstream #273, #279, #289)
+- Dashboard versions: support the Grafana 11+ `{"versions": [...]}` response (upstream #297, #304)
+- Alert rules: log format (upstream #282), create on 500 (upstream #288), provenance header no longer leaks into the shared headers
+- Datasources are updated in place when they already exist (409) (upstream #272)
+- Restore: tar extraction is path-traversal safe; `--components` lookup fixed for `notification-policy` / non-restorable components
+- `save --components=folder_permissions` and `delete --components=library_elements` no longer raise KeyError; unknown components give a clear error
+- Library elements of the General folder were restored into an arbitrary folder
+- `delete` of more than 5000 dashboards skipped every other page
+- Archiving removed earlier `--no-archive` runs; dashboards log file was truncated on every page
+- `constants.py` crashed when `HOME` was unset; CLI crashed when no config file was found
+- Trailing slash in `GRAFANA_URL` is stripped (upstream #249); `GRAFANA_HEADERS` values may contain `:`
+
+### Added
+- Notification policies are restored again, editable thanks to `X-Disable-Provenance` (upstream #280)
+- Azure Blob authentication with `DefaultAzureCredential` / `AZURE_STORAGE_ACCOUNT_URL` (upstream #250)
+- Optional concurrent dashboard fetch: `DASHBOARD_FETCH_WORKERS` (reworked from upstream #302)
+- Test suite and CLI smoke test in CI
+
+### Changed
+- `python_requires>=3.10`; CI matrix 3.10 to 3.14
+- CodeQL actions v1 to v4 (v1 was shut down), PyPI publish action pinned to `release/v1`, Trivy upload permissions
+- Docker: `DockerfileSlim` pinned to `alpine:3.23.2`, unused `@edge` repository removed, `.dockerignore` added
+
 # [1.5.0] - 2023-11-10
 
 ### Changed

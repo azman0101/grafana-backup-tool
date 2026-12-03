@@ -35,7 +35,7 @@ The aim of this tool is to:
 
 ## Requirements
 * Bash
-* Python 2.7 or Python 3.x
+* Python 3.10+
 * Access to a Grafana API server.
 * A `Token` of an `Admin` role (see `Configuration` section below for more info)
 
@@ -55,13 +55,22 @@ There are three ways to setup the configuration:
 (`GRAFANA_HEADERS` is optional, use it if necessary. please see [#45](https://github.com/ysde/grafana-backup-tool/issues/45))
 
 ```bash
-### Do not use a trailing slash on GRAFANA_URL
+# A trailing slash on GRAFANA_URL is stripped automatically
 export GRAFANA_URL=http://some.host.org:3000
 export GRAFANA_TOKEN=eyJrIjoidUhaU2ZQQndrWFN3RRVkUnVfrT56a1JoaG9KWFFObEgiLCJuIjoiYWRtaW4iLCJpZCI6MX0=
 
-# GRAFANA_HEADERS is optional
+# GRAFANA_HEADERS is optional: comma separated "Name:value" pairs (values may contain ':')
 export GRAFANA_HEADERS=Host:some.host.org
 ```
+
+Other optional settings (env var / `general` or `grafana` key in the JSON config):
+
+| Env var | Config key | Default | Purpose |
+|---|---|---|---|
+| `GRAFANA_VERSION` | `grafana.version` | auto-detected | Grafana version, needed when `/api/health` hides it (Amazon Managed Grafana, hardened setups) |
+| `DASHBOARD_FETCH_WORKERS` | `general.dashboard_fetch_workers` | `1` | Dashboards fetched concurrently during `save` |
+| `API_HEALTH_CHECK` / `API_AUTH_CHECK` | `general.api_health_check` / `general.api_auth_check` | `true` | Pre-flight checks (auth check uses `/api/org`, Grafana 12 compatible) |
+| `AZURE_STORAGE_ACCOUNT_URL` | `azure.account_url` | | With no connection string, authenticate to Azure Blob via `DefaultAzureCredential` (managed / workload identity) |
 
 To create and obtain a `Token` for your Grafana server, please refer to the [official documentation](https://grafana.com/docs/grafana/latest/http_api/auth/).
 
