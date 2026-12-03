@@ -1,16 +1,12 @@
 import boto3
-from botocore.exceptions import NoCredentialsError, ClientError
 
 
 def get_boto_session(settings) -> boto3.Session:
-    aws_default_region = settings.get("AWS_DEFAULT_REGION")
-
-    # If no credentials are provided, boto3 will use the default credentials provider chain.
     return boto3.Session(
-        **({'aws_access_key_id': settings.get('AWS_ACCESS_KEY_ID')} if settings.get('AWS_ACCESS_KEY_ID') else {}),
-        **({'aws_secret_access_key': settings.get('AWS_SECRET_ACCESS_KEY')} if settings.get('AWS_SECRET_ACCESS_KEY') else {}),
-        **({'aws_session_token': settings.get('AWS_SESSION_TOKEN')} if settings.get('AWS_SESSION_TOKEN') else {}),
-        region_name=aws_default_region,
+        aws_access_key_id=settings.get("AWS_ACCESS_KEY_ID") or None,
+        aws_secret_access_key=settings.get("AWS_SECRET_ACCESS_KEY") or None,
+        aws_session_token=settings.get("AWS_SESSION_TOKEN") or None,
+        region_name=settings.get("AWS_DEFAULT_REGION") or None,
     )
 
 
