@@ -176,7 +176,7 @@ def test_dashboard_versions_both_response_shapes(tmp_path, payload):
     seen = []
     with mock.patch.object(save_dashboard_versions, 'get_dashboard_versions', return_value=(200, payload)), \
          mock.patch.object(save_dashboard_versions, 'get_version',
-                           side_effect=lambda did, v, *a: seen.append((did, v)) or (200, {'version': v})):
+                           side_effect=lambda did, v, *a, **k: seen.append((did, v)) or (200, {'version': v})):
         save_dashboard_versions.get_versions_and_save(
             [{'uid': 'abc', 'id': 7, 'title': 'T'}], str(tmp_path), 'log.txt', 'http://g', {}, True, None, False, False, True)
     assert seen == [(7, 1), (7, 2)]
@@ -337,3 +337,41 @@ def test_notification_policies_restored_only_when_explicit(tmp_path, components,
              'notification_policys': lambda a, s, p: called.append('notification_policys')}
     restore.restore_components({'--components': components}, {}, funcs, str(tmp_path))
     assert called == expected
+
+
+# --- Grafana 12/13 regressions found by tests/integration ---------------------
+
+def test_dashboard_versions_use_uid_endpoint_with_pagination():
+    pages = {
+        'http://g/api/dashboards/uid/abc/versions': (200, {'versions': [{'version': 3}], 'continueToken': 'n1'}),
+        'http://g/api/dashboards/uid/abc/versions?continueToken=n1': (200, {'versions': [{'version': 2}], 'continueToken': ''}),
+    }
+    with mock.patch.object(dashboardApi, 'send_grafana_get', side_effect=lambda url, *a: pages[url]):
+        status, content = dashboardApi.get_dashboard_versions(7, 'http://g', {}, True, None, False, uid='abc')
+    assert status == 200 and [v['version'] for v in content['versions']] == [3, 2]
+
+
+def test_dashboard_versions_fall_back_to_id_endpoint_on_old_grafana():
+    calls = []
+
+    def fake(url, *a):
+        calls.append(url)
+        return (404, {}) if '/uid/' in url else (200, [{'version': 1}])
+    with mock.patch.object(dashboardApi, 'send_grafana_get', side_effect=fake):
+        assert dashboardApi.get_dashboard_versions(7, 'http://g', {}, True, None, False, uid='abc') == (200, [{'version': 1}])
+        assert dashboardApi.get_version(7, 1, 'http://g', {}, True, None, False, uid='abc')[0] == 200
+    assert calls[1] == 'http://g/api/dashboards/id/7/versions'
+    assert calls[3] == 'http://g/api/dashboards/id/7/versions/1'
+
+
+def test_dashboard_restore_sends_folder_uid(tmp_path):
+    from grafana_backup import create_dashboard
+    p = tmp_path / 'd.dashboard'
+    p.write_text(json.dumps({'dashboard': {'uid': 'd', 'title': 'D', 'id': 5},
+                             'meta': {'folderUid': 'ops', 'folderUrl': '/dashboards/f/ops/ops'}}))
+    sent = {}
+    with mock.patch.object(create_dashboard, 'get_folder_id', return_value=42), \
+         mock.patch.object(create_dashboard, 'create_dashboard',
+                           side_effect=lambda payload, *a: sent.update(json.loads(payload)) or (200, {})):
+        create_dashboard.main({}, base_settings(HTTP_POST_HEADERS={}), str(p))
+    assert sent['folderUid'] == 'ops' and sent['folderId'] == 42 and sent['dashboard']['id'] is None

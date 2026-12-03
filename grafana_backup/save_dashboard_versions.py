@@ -46,7 +46,7 @@ def get_versions_and_save(dashboards, folder_path, log_file, grafana_url, http_g
             if not os.path.exists(board_folder_path):
                 os.makedirs(board_folder_path)
 
-            (status, content) = get_dashboard_versions(board['id'], grafana_url, http_get_headers, verify_ssl, client_cert, debug)
+            (status, content) = get_dashboard_versions(board['id'], grafana_url, http_get_headers, verify_ssl, client_cert, debug, uid=board.get('uid'))
             if status == 200:
                 # Grafana < 11 returns a list; Grafana 11+ returns {"versions": [...], "continueToken": ...}
                 if isinstance(content, dict):
@@ -56,15 +56,15 @@ def get_versions_and_save(dashboards, folder_path, log_file, grafana_url, http_g
                 else:
                     versions = []
                 print("found {0} versions for dashboard {1}".format(len(versions), board['title']))
-                get_individual_versions(versions, board_folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, board['id'])
+                get_individual_versions(versions, board_folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, board['id'], board.get('uid'))
 
 
-def get_individual_versions(versions, folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, dashboard_id=None):
+def get_individual_versions(versions, folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, dashboard_id=None, uid=None):
     file_path = folder_path + '/' + log_file
     if versions:
         with open(u"{0}".format(file_path), 'w') as f:
             for version in versions:
-                (status, content) = get_version(version.get('dashboardId', dashboard_id), version['version'], grafana_url, http_get_headers, verify_ssl, client_cert, debug)
+                (status, content) = get_version(version.get('dashboardId', dashboard_id), version['version'], grafana_url, http_get_headers, verify_ssl, client_cert, debug, uid=version.get('uid') or uid)
                 if status == 200:
                     save_version(str(version['version']), content, folder_path, pretty_print)
                     f.write('{0}\n'.format(version['version']))
