@@ -387,7 +387,32 @@ def create_folder(payload, grafana_url, http_post_headers, verify_ssl, client_ce
                              debug)
 
 
-def get_dashboard_versions(dashboard_id, grafana_url, http_get_headers, verify_ssl, client_cert, debug):
+def get_dashboard_versions(dashboard_id, grafana_url, http_get_headers, verify_ssl, client_cert, debug, uid=None):
+    """List a dashboard's versions.
+
+    Uses /api/dashboards/uid/{uid}/versions when a uid is known (the by-id endpoint
+    was removed in Grafana 13) and follows `continueToken` pagination (Grafana 11+).
+    Falls back to /api/dashboards/id/{id}/versions for older Grafana versions.
+    """
+    if uid:
+        url = '{0}/api/dashboards/uid/{1}/versions'.format(grafana_url, uid)
+        (status_code, content) = send_grafana_get(url, http_get_headers, verify_ssl, client_cert, debug)
+        if status_code == 200 and isinstance(content, dict):
+            versions = list(content.get('versions') or [])
+            token = content.get('continueToken')
+            while token:
+                (status_code, page) = send_grafana_get('{0}?continueToken={1}'.format(url, token), http_get_headers,
+                                                       verify_ssl, client_cert, debug)
+                if status_code != 200 or not isinstance(page, dict):
+                    break
+                versions.extend(page.get('versions') or [])
+                token = page.get('continueToken')
+            content = {'versions': versions}
+            status_code = 200
+        print("query dashboard versions: {0}, status: {1}".format(uid, status_code))
+        if status_code != 404:
+            return (status_code, content)
+
     (status_code, content) = send_grafana_get('{0}/api/dashboards/id/{1}/versions'.format(grafana_url, dashboard_id), http_get_headers,
                                               verify_ssl, client_cert, debug)
     print("query dashboard versions: {0}, status: {1}".format(
@@ -395,7 +420,13 @@ def get_dashboard_versions(dashboard_id, grafana_url, http_get_headers, verify_s
     return (status_code, content)
 
 
-def get_version(dashboard_id, version_number, grafana_url, http_get_headers, verify_ssl, client_cert, debug):
+def get_version(dashboard_id, version_number, grafana_url, http_get_headers, verify_ssl, client_cert, debug, uid=None):
+    if uid:
+        (status_code, content) = send_grafana_get('{0}/api/dashboards/uid/{1}/versions/{2}'.format(grafana_url, uid, version_number),
+                                                  http_get_headers, verify_ssl, client_cert, debug)
+        print("query dashboard {0} version {1}, status: {2}".format(uid, version_number, status_code))
+        if status_code != 404:
+            return (status_code, content)
     (status_code, content) = send_grafana_get('{0}/api/dashboards/id/{1}/versions/{2}'.format(grafana_url, dashboard_id, version_number), http_get_headers,
                                               verify_ssl, client_cert, debug)
     print("query dashboard {0} version {1}, status: {2}".format(

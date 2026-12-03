@@ -20,6 +20,11 @@ def main(args, settings, file_path):
         'folderId': get_folder_id(content, grafana_url, http_post_headers, verify_ssl, client_cert, debug),
         'overwrite': True
     }
+    # folderId is deprecated and ignored by recent Grafana (13+ restored everything
+    # into General): send the folder uid too, it takes precedence when supported.
+    folder_uid = content.get('meta', {}).get('folderUid')
+    if folder_uid:
+        payload['folderUid'] = folder_uid
 
     result = create_dashboard(json.dumps(payload), grafana_url, http_post_headers, verify_ssl, client_cert, debug)
     dashboard_title = content['dashboard'].get('title', '')
