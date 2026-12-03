@@ -1,9 +1,8 @@
-from azure.storage.blob import BlobServiceClient
+from grafana_backup.azure_common import get_blob_service_client
 
 
 def main(args, settings):
     azure_storage_container_name = settings.get('AZURE_STORAGE_CONTAINER_NAME')
-    azure_storage_connection_string = settings.get('AZURE_STORAGE_CONNECTION_STRING')
 
     backup_dir = settings.get('BACKUP_DIR')
     timestamp = settings.get('TIMESTAMP')
@@ -12,7 +11,7 @@ def main(args, settings):
     archive_file = '{0}/{1}'.format(backup_dir, azure_file_name)
 
     try:
-        blob_service_client = BlobServiceClient.from_connection_string(azure_storage_connection_string)
+        blob_service_client = get_blob_service_client(settings)
         container_client = blob_service_client.get_blob_client(container=azure_storage_container_name, blob=azure_file_name)
         with open(archive_file, 'rb') as data:
             container_client.upload_blob(data)

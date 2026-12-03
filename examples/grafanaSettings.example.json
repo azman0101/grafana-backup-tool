@@ -21,7 +21,8 @@
   },
   "azure": {
     "container_name": "container_name",
-    "connection_string": "azure_storage_connection_string"
+    "connection_string": "azure_storage_connection_string",
+    "account_url": "https://<account>.blob.core.windows.net (used with DefaultAzureCredential when connection_string is empty)"
   },
   "gcp": {
     "gcs_bucket_name": "bucket_name",
