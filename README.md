@@ -129,12 +129,16 @@ $ grafana-backup restore _OUTPUT_/202006272027.tar.gz
 pip install . pytest
 pytest tests                    # unit tests, no Grafana needed
 
-# end-to-end round trip (save, delete, restore) against a disposable Grafana
+# end-to-end round trip (save, delete, restore): the test starts and removes its own Grafana container
+GRAFANA_IT_IMAGE=grafana/grafana:13.3.2 pytest tests/integration -v
+
+# or against an instance created for this purpose (explicit opt-in, it gets wiped)
 docker run -d --name grafana-it -p 3000:3000 -e GF_SECURITY_ADMIN_PASSWORD=admin grafana/grafana:13.3.2
-GRAFANA_IT_URL=http://localhost:3000 pytest tests/integration -v
+GRAFANA_IT_URL=http://localhost:3000 GRAFANA_IT_DISPOSABLE=wipe-me pytest tests/integration -v
 ```
 
-The integration tests create, delete and restore objects: never point `GRAFANA_IT_URL` at a real instance.
+The integration tests delete objects at organisation level and reset the notification policy tree.
+`GRAFANA_IT_URL` alone does nothing (the tests are skipped): never confirm `GRAFANA_IT_DISPOSABLE` for a real instance.
 CI runs them against Grafana 10.4, 11.6, 12.4, 13.3 and `latest` (`.github/workflows/integration.yml`).
 
 ## Docker

@@ -1,15 +1,27 @@
 """End-to-end backup/restore round trip against a real Grafana instance.
 
-Skipped unless GRAFANA_IT_URL is set, e.g.:
+The test is DESTRUCTIVE: it deletes dashboards, folders, datasources, library
+elements and annotations at organisation level, and resets the whole
+notification policy tree. It therefore never runs against an instance it was
+merely pointed at. Two ways to run it:
 
-    docker run -d -p 3000:3000 -e GF_SECURITY_ADMIN_PASSWORD=admin grafana/grafana:13.3.2
-    GRAFANA_IT_URL=http://localhost:3000 pytest tests/integration -v
+1. Let the test provision its own throw-away container (needs Docker):
 
-The instance should be disposable: the test creates, deletes and restores objects.
+       GRAFANA_IT_IMAGE=grafana/grafana:13.3.2 pytest tests/integration -v
+
+2. Use an instance you created for this purpose, and say so explicitly:
+
+       docker run -d -p 3000:3000 -e GF_SECURITY_ADMIN_PASSWORD=admin grafana/grafana:13.3.2
+       GRAFANA_IT_URL=http://localhost:3000 GRAFANA_IT_DISPOSABLE=wipe-me pytest tests/integration -v
+
+   GRAFANA_IT_URL alone is not enough: without GRAFANA_IT_DISPOSABLE=wipe-me
+   the tests are skipped. (CI sets both for its own service container.)
+
 Steps are ordered and share state through the module-scoped `ctx` fixture.
 """
 import glob
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -19,10 +31,25 @@ import uuid
 import pytest
 import requests
 
-URL = os.environ.get('GRAFANA_IT_URL', '').rstrip('/')
+DISPOSABLE_TOKEN = 'wipe-me'
+IMAGE = os.environ.get('GRAFANA_IT_IMAGE', '')
+GIVEN_URL = os.environ.get('GRAFANA_IT_URL', '').rstrip('/')
 ADMIN = (os.environ.get('GRAFANA_IT_ADMIN', 'admin'), os.environ.get('GRAFANA_IT_PASSWORD', 'admin'))
+URL = ''   # set by the `grafana` fixture: given URL, or the dedicated container
 
-pytestmark = pytest.mark.skipif(not URL, reason='GRAFANA_IT_URL not set (needs a disposable Grafana)')
+
+def _skip_reason():
+    if IMAGE:
+        return None if shutil.which('docker') else 'GRAFANA_IT_IMAGE is set but docker is not available'
+    if not GIVEN_URL:
+        return 'set GRAFANA_IT_IMAGE (dedicated container) or GRAFANA_IT_URL + GRAFANA_IT_DISPOSABLE'
+    if os.environ.get('GRAFANA_IT_DISPOSABLE') != DISPOSABLE_TOKEN:
+        return ('GRAFANA_IT_URL is set but this test wipes the instance: confirm it is disposable '
+                'with GRAFANA_IT_DISPOSABLE={0}'.format(DISPOSABLE_TOKEN))
+    return None
+
+
+pytestmark = pytest.mark.skipif(_skip_reason() is not None, reason=_skip_reason() or '')
 
 FOLDER_UID = 'it-folder'
 DS_UID = 'it-ds'
@@ -78,15 +105,45 @@ def datasource_plugin_type():
 
 # --- fixtures -----------------------------------------------------------------
 
-@pytest.fixture(scope='module')
-def ctx(tmp_path_factory):
-    for _ in range(60):
+def _wait_healthy(url, attempts=90):
+    for _ in range(attempts):
         try:
-            if requests.get(URL + '/api/health', timeout=5).status_code == 200:
-                break
+            if requests.get(url + '/api/health', timeout=5).status_code == 200:
+                return
         except requests.RequestException:
             pass
         time.sleep(2)
+    raise RuntimeError('Grafana at {0} did not become healthy'.format(url))
+
+
+@pytest.fixture(scope='module')
+def grafana():
+    """URL of the Grafana under test. With GRAFANA_IT_IMAGE, a dedicated container is
+    started on a random local port and removed afterwards, whatever the outcome."""
+    global URL
+    container = None
+    if IMAGE:
+        name = 'grafana-backup-it-' + uuid.uuid4().hex[:8]
+        subprocess.run(['docker', 'run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::3000',
+                        '-e', 'GF_SECURITY_ADMIN_USER=' + ADMIN[0],
+                        '-e', 'GF_SECURITY_ADMIN_PASSWORD=' + ADMIN[1], IMAGE],
+                       check=True, capture_output=True, text=True)
+        container = name
+        port = subprocess.run(['docker', 'port', name, '3000/tcp'], check=True, capture_output=True,
+                              text=True).stdout.split()[0].rsplit(':', 1)[1]
+        URL = 'http://127.0.0.1:{0}'.format(port)
+    else:
+        URL = GIVEN_URL
+    try:
+        _wait_healthy(URL)
+        yield URL
+    finally:
+        if container:
+            subprocess.run(['docker', 'rm', '-f', container], capture_output=True)
+
+
+@pytest.fixture(scope='module')
+def ctx(grafana, tmp_path_factory):
     base = tmp_path_factory.mktemp('it')
     config = base / 'config.json'
     config.write_text('{}')

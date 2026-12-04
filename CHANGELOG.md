@@ -9,14 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Dashboard versions were not saved on Grafana 12/13 (the by-id endpoints answer 404): use
   `/api/dashboards/uid/{uid}/versions` with `continueToken` pagination, falling back to the
-  by-id endpoints on older Grafana
+  by-id endpoints on older Grafana (only on a 404 of the first request). A page that fails or has an
+  unexpected format now aborts `save` with an error and no archive, instead of exporting a truncated
+  history as if it were complete
 - Restored dashboards landed in the General folder on Grafana 13 (`folderId` is ignored):
   the restore payload now carries `folderUid`
 
 ### Added
 - End-to-end integration tests against real Grafana 10.4, 11.6, 12.4, 13.3 and `latest`
   (`tests/integration`, GitHub Actions service containers): save, delete, restore and
-  verification of uids, folders, alerting objects and notification policies
+  verification of uids, folders, alerting objects and notification policies. The tests are
+  destructive: they run only in a container they provision (`GRAFANA_IT_IMAGE`) or with an explicit
+  opt-in (`GRAFANA_IT_URL` + `GRAFANA_IT_DISPOSABLE=wipe-me`)
 
 
 # [1.6.0] - 2026-12-03
