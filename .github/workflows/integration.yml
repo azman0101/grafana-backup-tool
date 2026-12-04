@@ -57,6 +57,8 @@ jobs:
     - name: Round trip (save, delete, restore)
       env:
         GRAFANA_IT_URL: http://localhost:3000
+        # the service container exists only for this job: explicit opt-in to wipe it
+        GRAFANA_IT_DISPOSABLE: wipe-me
         GRAFANA_IT_ADMIN: admin
         GRAFANA_IT_PASSWORD: admin
       run: python -m pytest tests/integration -v -rs
