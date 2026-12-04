@@ -387,31 +387,50 @@ def create_folder(payload, grafana_url, http_post_headers, verify_ssl, client_ce
                              debug)
 
 
+class DashboardVersionsError(RuntimeError):
+    """The version history of a dashboard could not be listed completely.
+
+    Raised instead of returning a partial list, so a truncated history is never
+    exported as if it were complete."""
+
+
 def get_dashboard_versions(dashboard_id, grafana_url, http_get_headers, verify_ssl, client_cert, debug, uid=None):
     """List a dashboard's versions.
 
     Uses /api/dashboards/uid/{uid}/versions when a uid is known (the by-id endpoint
-    was removed in Grafana 13) and follows `continueToken` pagination (Grafana 11+).
-    Falls back to /api/dashboards/id/{id}/versions for older Grafana versions.
+    answers 404 on Grafana 12/13) and follows `continueToken` pagination (Grafana 11+).
+    Falls back to /api/dashboards/id/{id}/versions only when that first request
+    answers 404 (older Grafana). Grafana < 11 answers the uid endpoint with a plain
+    list, accepted as the complete history. Any other failure or unexpected payload on the uid
+    endpoint, on the first page or a later one, raises DashboardVersionsError.
     """
     if uid:
         url = '{0}/api/dashboards/uid/{1}/versions'.format(grafana_url, uid)
         (status_code, content) = send_grafana_get(url, http_get_headers, verify_ssl, client_cert, debug)
-        if status_code == 200 and isinstance(content, dict):
-            versions = list(content.get('versions') or [])
-            token = content.get('continueToken')
-            while token:
-                (status_code, page) = send_grafana_get('{0}?continueToken={1}'.format(url, token), http_get_headers,
-                                                       verify_ssl, client_cert, debug)
-                if status_code != 200 or not isinstance(page, dict):
-                    break
-                versions.extend(page.get('versions') or [])
-                token = page.get('continueToken')
-            content = {'versions': versions}
-            status_code = 200
         print("query dashboard versions: {0}, status: {1}".format(uid, status_code))
         if status_code != 404:
-            return (status_code, content)
+            versions = []
+            page_number = 1
+            while True:
+                if status_code != 200:
+                    raise DashboardVersionsError(
+                        "listing versions of dashboard {0} failed on page {1}: status {2}, msg: {3}".format(
+                            uid, page_number, status_code, content))
+                if (page_number == 1 and isinstance(content, list)
+                        and all(isinstance(v, dict) for v in content)):
+                    # Grafana < 11: a plain, unpaginated list is the complete history
+                    return (200, {'versions': content})
+                if not (isinstance(content, dict) and isinstance(content.get('versions', []), list)):
+                    raise DashboardVersionsError(
+                        "unexpected versions payload for dashboard {0} on page {1}: {2!r}".format(
+                            uid, page_number, content))
+                versions.extend(content.get('versions') or [])
+                token = content.get('continueToken')
+                if not token:
+                    return (200, {'versions': versions})
+                page_number += 1
+                (status_code, content) = send_grafana_get('{0}?continueToken={1}'.format(url, token),
+                                                          http_get_headers, verify_ssl, client_cert, debug)
 
     (status_code, content) = send_grafana_get('{0}/api/dashboards/id/{1}/versions'.format(grafana_url, dashboard_id), http_get_headers,
                                               verify_ssl, client_cert, debug)
