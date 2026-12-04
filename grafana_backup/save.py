@@ -21,6 +21,7 @@ from grafana_backup.azure_storage_upload import main as azure_storage_upload
 from grafana_backup.gcs_upload import main as gcs_upload
 from grafana_backup.commons import print_horizontal_line
 import sys
+from grafana_backup.dashboardApi import DashboardVersionsError
 
 
 def main(args, settings):
@@ -72,12 +73,18 @@ def main(args, settings):
             sys.exit(1)
 
         # Backup only the components that provided via an argument (each function once)
-        for backup_function in dict.fromkeys(backup_functions[c] for c in arg_components_list):
-            backup_function(args, settings)
+        selected = dict.fromkeys(backup_functions[c] for c in arg_components_list)
     else:
         # Backup every component (aliases point to the same function: run each once)
-        for backup_function in dict.fromkeys(backup_functions.values()):
+        selected = dict.fromkeys(backup_functions.values())
+
+    for backup_function in selected:
+        try:
             backup_function(args, settings)
+        except DashboardVersionsError as e:
+            # Never archive/upload a backup whose version history is known to be truncated
+            print("[ERROR] {0}. Backup aborted, no archive created.".format(e))
+            sys.exit(1)
 
     aws_s3_bucket_name = settings.get('AWS_S3_BUCKET_NAME')
     azure_storage_container_name = settings.get('AZURE_STORAGE_CONTAINER_NAME')

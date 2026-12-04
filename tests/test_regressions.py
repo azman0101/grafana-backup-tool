@@ -375,3 +375,79 @@ def test_dashboard_restore_sends_folder_uid(tmp_path):
                            side_effect=lambda payload, *a: sent.update(json.loads(payload)) or (200, {})):
         create_dashboard.main({}, base_settings(HTTP_POST_HEADERS={}), str(p))
     assert sent['folderUid'] == 'ops' and sent['folderId'] == 42 and sent['dashboard']['id'] is None
+
+
+# --- review #15: truncated version history must never be exported as complete ---
+
+def _versions_responses(responses):
+    calls = []
+
+    def fake(url, *a):
+        calls.append(url)
+        return responses[len(calls) - 1]
+    return calls, fake
+
+
+def test_dashboard_versions_second_page_error_raises():
+    calls, fake = _versions_responses([
+        (200, {'versions': [{'version': 3}], 'continueToken': 'n1'}),
+        (503, 'Service Unavailable'),
+    ])
+    with mock.patch.object(dashboardApi, 'send_grafana_get', side_effect=fake), \
+         pytest.raises(dashboardApi.DashboardVersionsError, match='page 2.*503'):
+        dashboardApi.get_dashboard_versions(7, 'http://g', {}, True, None, False, uid='abc')
+    assert len(calls) == 2 and not any('/id/' in c for c in calls)   # no fallback
+
+
+@pytest.mark.parametrize('second_page', [
+    (200, '<html>proxy</html>'),               # not JSON
+    (200, {'versions': 'oops'}),               # wrong shape
+])
+def test_dashboard_versions_malformed_later_page_raises(second_page):
+    _, fake = _versions_responses([(200, {'versions': [{'version': 3}], 'continueToken': 'n1'}), second_page])
+    with mock.patch.object(dashboardApi, 'send_grafana_get', side_effect=fake), \
+         pytest.raises(dashboardApi.DashboardVersionsError, match='page 2'):
+        dashboardApi.get_dashboard_versions(7, 'http://g', {}, True, None, False, uid='abc')
+
+
+@pytest.mark.parametrize('first_page', [(500, {'message': 'boom'}), (403, {'message': 'denied'}),
+                                        (200, '<html>proxy</html>'), (200, [1, 2])])
+def test_dashboard_versions_first_page_failure_raises_without_fallback(first_page):
+    calls, fake = _versions_responses([first_page])
+    with mock.patch.object(dashboardApi, 'send_grafana_get', side_effect=fake), \
+         pytest.raises(dashboardApi.DashboardVersionsError, match='page 1'):
+        dashboardApi.get_dashboard_versions(7, 'http://g', {}, True, None, False, uid='abc')
+    assert calls == ['http://g/api/dashboards/uid/abc/versions']
+
+
+def test_save_dashboard_versions_fails_on_truncated_history(tmp_path):
+    def broken(*a, **k):
+        raise dashboardApi.DashboardVersionsError('listing versions of dashboard abc failed on page 2')
+    with mock.patch.object(save_dashboard_versions, 'get_dashboard_versions', side_effect=broken), \
+         mock.patch.object(save_dashboard_versions, 'get_version') as gv, \
+         pytest.raises(dashboardApi.DashboardVersionsError):
+        save_dashboard_versions.get_versions_and_save(
+            [{'uid': 'abc', 'id': 7, 'title': 'T'}], str(tmp_path), 'log.txt', 'http://g', {}, True, None, False, False, True)
+    assert not gv.called and not list(tmp_path.rglob('*.version'))
+
+
+def test_save_aborts_without_archive_on_truncated_history(monkeypatch):
+    from grafana_backup import save
+
+    def broken(args, settings):
+        raise dashboardApi.DashboardVersionsError('page 2 failed')
+    archive_called = mock.Mock()
+    monkeypatch.setattr(save, 'api_checks', lambda s: (200, {}, True, True, True, True))
+    monkeypatch.setattr(save, 'save_dashboard_versions', broken)
+    monkeypatch.setattr(save, 'archive', archive_called)
+    with pytest.raises(SystemExit) as exit_info:
+        save.main({'--components': 'dashboard-versions', '--no-archive': False}, {})
+    assert exit_info.value.code == 1 and not archive_called.called
+
+
+def test_dashboard_versions_legacy_plain_list_on_uid_endpoint():
+    # Grafana 10.x answers /api/dashboards/uid/{uid}/versions with a plain list (found by tests/integration)
+    calls, fake = _versions_responses([(200, [{'version': 2}, {'version': 1}])])
+    with mock.patch.object(dashboardApi, 'send_grafana_get', side_effect=fake):
+        status, content = dashboardApi.get_dashboard_versions(7, 'http://g', {}, True, None, False, uid='abc')
+    assert status == 200 and [v['version'] for v in content['versions']] == [2, 1] and len(calls) == 1

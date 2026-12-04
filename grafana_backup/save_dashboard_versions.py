@@ -57,6 +57,9 @@ def get_versions_and_save(dashboards, folder_path, log_file, grafana_url, http_g
                     versions = []
                 print("found {0} versions for dashboard {1}".format(len(versions), board['title']))
                 get_individual_versions(versions, board_folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, board['id'], board.get('uid'))
+            else:
+                print("[WARNING] could not list versions of dashboard {0}: status {1}, msg: {2}".format(
+                    board['title'], status, content))
 
 
 def get_individual_versions(versions, folder_path, log_file, grafana_url, http_get_headers, verify_ssl, client_cert, debug, pretty_print, dashboard_id=None, uid=None):
